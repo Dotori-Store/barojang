@@ -15,7 +15,7 @@ import '../styles/app-header.css'
       <div class="app-header__account">
         <div class="app-header__coin" aria-label="시연용 남은 코인 8개">
           <img :src="tokenUrl" alt="" aria-hidden="true" />
-          <span class="app-header__coin-number">8</span>
+          <span class="app-header__coin-number">10</span>
           <span class="app-header__coin-unit">코인</span>
         </div>
         <RouterLink

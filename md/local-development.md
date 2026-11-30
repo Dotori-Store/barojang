@@ -10,6 +10,8 @@
 SUPABASE_URL=https://<project-ref>.supabase.co
 SUPABASE_SECRET_KEY=<server-only secret key>
 SESSION_SECRET=<32자 이상의 임의 문자열>
+CLOUDFLARE_ACCOUNT_ID=<Cloudflare Account ID>
+CLOUDFLARE_API_TOKEN=<Workers AI API token>
 ```
 
 `.env.admin.local`은 Git에서 제외되며 브라우저 번들에 포함되지 않는다. 실제 값은 `.env.example`이 아니라 `.env.admin.local`에만 저장한다.

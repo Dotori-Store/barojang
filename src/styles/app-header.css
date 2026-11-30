@@ -38,7 +38,6 @@
 .app-header__coin {
   display: flex;
   align-items: center;
-  width: 83px;
   height: 38px;
   padding: 9px 14px 9px 8px;
   border-radius: 20px;
@@ -51,7 +50,7 @@
 .app-header__coin img {
   width: 20px;
   height: 20px;
-  margin-right: 8px;
+  margin-right: 4px;
 }
 
 .app-header__coin-number {

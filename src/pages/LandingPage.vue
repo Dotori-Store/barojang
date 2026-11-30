@@ -26,6 +26,7 @@ import dotUrl from '../assets/landing/dot.svg'
 import '../styles/landing.css'
 
 const isInviteModalOpen = ref(false)
+const isStartChoiceOpen = ref(false)
 const hasInviteCodeError = ref(false)
 const inviteCodeErrorMessage = ref('올바른 코드가 아닙니다')
 const isInviteCodeLoading = ref(false)
@@ -50,6 +51,17 @@ async function handleStartClick() {
     // 세션 확인 실패 시 초대코드 입력으로 안전하게 되돌린다.
   }
 
+  isStartChoiceOpen.value = true
+}
+
+function startTrial() {
+  isStartChoiceOpen.value = false
+  sessionStorage.setItem('barojang_trial', '1')
+  router.push({ name: 'builder', query: { mode: 'trial' } })
+}
+
+function chooseInviteCode() {
+  isStartChoiceOpen.value = false
   openInviteModal()
 }
 
@@ -91,11 +103,9 @@ async function submitInviteCode(code) {
 }
 
 watch(
-  () => route.query.invite,
-  (invite) => {
-    if (invite === 'required') {
-      openInviteModal()
-    }
+  () => [route.name, route.query.attempt],
+  ([name, attempt]) => {
+    if (name === 'landing' && (route.query.invite === 'required' || attempt)) openInviteModal()
   },
   { immediate: true },
 )
@@ -328,5 +338,27 @@ watch(
       @input="clearInviteCodeError"
       @submit="submitInviteCode"
     />
+    <div
+      v-if="isStartChoiceOpen"
+      class="invite-modal"
+      role="presentation"
+      @click.self="isStartChoiceOpen = false"
+    >
+      <section
+        class="invite-modal__dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="start-choice-title"
+      >
+        <h2 id="start-choice-title">어떻게 시작할까요?</h2>
+        <p class="invite-modal__description">체험은 미리보기까지만 이용할 수 있어요.</p>
+        <div class="invite-modal__form">
+          <button class="invite-modal__submit" type="button" @click="chooseInviteCode">
+            초대코드 입력하기
+          </button>
+          <button class="invite-modal__submit tester" type="button" @click="startTrial">체험하기</button>
+        </div>
+      </section>
+    </div>
   </div>
 </template>

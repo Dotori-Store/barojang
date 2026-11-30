@@ -5,6 +5,8 @@ import verifyInviteCodeHandler from '../api/invite-code/verify.js'
 import productUploadUrlHandler from '../api/product-image/upload-url.js'
 import productsHandler from '../api/products.js'
 import publicProductHandler from '../api/public-product.js'
+import polishHandler from '../api/ai/polish.js'
+import imageEditHandler from '../api/ai/image-edit.js'
 
 const port = Number(process.env.BAROJANG_DEV_PORT || process.env.PORT) || 5173
 const host = '127.0.0.1'
@@ -29,6 +31,8 @@ const apiRoutes = new Map([
   ['/api/product-image/upload-url', productUploadUrlHandler],
   ['/api/products', productsHandler],
   ['/api/public-product', publicProductHandler],
+  ['/api/ai/polish', polishHandler],
+  ['/api/ai/image-edit', imageEditHandler],
 ])
 
 function addVercelResponseHelpers(response) {
@@ -60,6 +64,22 @@ async function readJsonBody(request) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
+async function readMultipartBody(request) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of request) {
+    size += chunk.length
+    if (size > 6 * 1024 * 1024) throw new Error('Request body is too large')
+    chunks.push(chunk)
+  }
+  const webRequest = new Request(`http://${host}:${port}${request.url}`, {
+    method: request.method,
+    headers: request.headers,
+    body: Buffer.concat(chunks),
+  })
+  return webRequest.formData()
+}
+
 const vite = await createViteServer({
   server: {
     middlewareMode: true,
@@ -80,7 +100,9 @@ const server = createHttpServer(async (request, response) => {
   addVercelResponseHelpers(response)
 
   try {
-    request.body = await readJsonBody(request)
+    request.body = request.headers['content-type']?.includes('multipart/form-data')
+      ? await readMultipartBody(request)
+      : await readJsonBody(request)
     await handler(request, response)
   } catch (error) {
     console.error(`Local API failed for ${request.method} ${pathname}:`, error)

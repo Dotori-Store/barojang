@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import QRCode from 'qrcode'
 import logoUrl from '../assets/landing/logo.svg'
 import stepLineUrl from '../assets/builder/step-line.svg'
@@ -28,10 +29,24 @@ const initialForm = {
   phone: '',
 }
 
+const route = useRoute()
+const isTrial = ref(route.query.mode === 'trial' || sessionStorage.getItem('barojang_trial') === '1')
+const isAuthenticated = ref(false)
+onMounted(async () => {
+  try {
+    const response = await fetch('/api/session', { headers: { Accept: 'application/json' } })
+    const result = response.ok ? await response.json() : { authenticated: false }
+    isAuthenticated.value = Boolean(result.authenticated)
+  } catch {
+    isAuthenticated.value = false
+  }
+})
+
 const currentView = ref(1)
 const form = reactive({ ...initialForm })
 const productImageFile = ref(null)
 const productImagePreviewUrl = ref('')
+const editedImagePreviewUrl = ref('')
 const productImageError = ref('')
 const isPublishing = ref(false)
 const publishError = ref('')
@@ -116,8 +131,12 @@ const selectProductImage = async (event) => {
     if (productImagePreviewUrl.value) URL.revokeObjectURL(productImagePreviewUrl.value)
     productImageFile.value = croppedFile
     productImagePreviewUrl.value = URL.createObjectURL(croppedFile)
+    if (editedImagePreviewUrl.value) URL.revokeObjectURL(editedImagePreviewUrl.value)
+    editedImagePreviewUrl.value = ''
   } catch (error) {
-    productImageError.value = error.message
+    productImageError.value = error.name === 'TimeoutError'
+      ? '이미지 생성 시간이 초과됐어요. 잠시 후 다시 시도해 주세요.'
+      : error.message
   }
 }
 
@@ -165,22 +184,54 @@ const closeAiModal = () => {
   document.body.style.overflow = ''
 }
 
-const startAiPreview = () => {
+const startAiPreview = async () => {
+  if (!productImageFile.value || aiModalStep.value === 'loading') {
+    productImageError.value = '먼저 상품 사진을 올려주세요.'
+    closeAiModal()
+    return
+  }
   aiModalStep.value = 'loading'
   window.clearTimeout(aiPreviewTimer)
-  aiPreviewTimer = window.setTimeout(() => {
+  try {
+    const body = new FormData()
+    body.set('image', productImageFile.value, productImageFile.value.name)
+    body.set('style', selectedAiStyle.value)
+    const response = await fetch('/api/ai/image-edit', { method: 'POST', body })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || '이미지를 꾸미지 못했습니다.')
+    if (editedImagePreviewUrl.value) URL.revokeObjectURL(editedImagePreviewUrl.value)
+    editedImagePreviewUrl.value = URL.createObjectURL(
+      new Blob([Uint8Array.from(atob(result.image), (character) => character.charCodeAt(0))], {
+        type: 'image/png',
+      }),
+    )
     aiModalStep.value = 'result'
-  }, 1200)
+  } catch (error) {
+    productImageError.value = error.name === 'TimeoutError'
+      ? 'AI 응답 시간이 초과됐어요. 잠시 후 다시 시도해 주세요.'
+      : error.message
+    closeAiModal()
+  }
 }
 
-const startAiCopy = () => {
+const startAiCopy = async () => {
   if (aiCopyState.value === 'loading') return
 
   aiCopyState.value = 'loading'
-  window.clearTimeout(aiCopyTimer)
-  aiCopyTimer = window.setTimeout(() => {
+  try {
+    const response = await fetch('/api/ai/polish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: form.description }),
+    })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || '문구를 다듬지 못했습니다.')
+    form.description = result.text
     aiCopyState.value = 'done'
-  }, 1200)
+  } catch (error) {
+    productImageError.value = error.message
+    aiCopyState.value = 'idle'
+  }
 }
 
 const resetAiCopy = () => {
@@ -188,18 +239,31 @@ const resetAiCopy = () => {
   aiCopyState.value = 'idle'
 }
 
+const useAiImage = async () => {
+  if (!editedImagePreviewUrl.value) return
+  const editedBlob = await fetch(editedImagePreviewUrl.value).then((result) => result.blob())
+  const editedFile = new File([editedBlob], 'product-edited.png', { type: editedBlob.type || 'image/png' })
+  if (productImagePreviewUrl.value.startsWith('blob:')) URL.revokeObjectURL(productImagePreviewUrl.value)
+  productImageFile.value = editedFile
+  productImagePreviewUrl.value = URL.createObjectURL(editedFile)
+  closeAiModal()
+}
+
 onBeforeUnmount(() => {
   window.clearTimeout(aiPreviewTimer)
   window.clearTimeout(aiCopyTimer)
   if (productImagePreviewUrl.value) URL.revokeObjectURL(productImagePreviewUrl.value)
+  if (editedImagePreviewUrl.value) URL.revokeObjectURL(editedImagePreviewUrl.value)
   document.body.style.overflow = ''
 })
 
 const resetBuilder = () => {
   resetAiCopy()
   if (productImagePreviewUrl.value) URL.revokeObjectURL(productImagePreviewUrl.value)
+  if (editedImagePreviewUrl.value) URL.revokeObjectURL(editedImagePreviewUrl.value)
   productImageFile.value = null
   productImagePreviewUrl.value = ''
+  editedImagePreviewUrl.value = ''
   productImageError.value = ''
   publishError.value = ''
   publishedProduct.value = null
@@ -216,6 +280,7 @@ const parsePrice = () => {
 }
 
 const publishProduct = async () => {
+  if (isTrial.value || !isAuthenticated.value) return
   if (isPublishing.value) return
 
   isPublishing.value = true
@@ -428,7 +493,7 @@ const downloadQrCode = () => {
               </template>
             </label>
             <p v-if="productImageError" class="product-field__error">{{ productImageError }}</p>
-            <button
+            <button v-if="!isTrial"
               class="builder-ai-button builder-ai-button--wide"
               type="button"
               @click="openAiModal"
@@ -472,7 +537,10 @@ const downloadQrCode = () => {
             >
               필수항목입니다.
             </p>
-            <div class="builder-ai-copy">
+            <p v-if="productImageError" class="product-field__error" role="alert">
+              {{ productImageError }}
+            </p>
+            <div v-if="!isTrial" class="builder-ai-copy">
               <p>AI가 소개글을 다듬어 드려요.</p>
               <button
                 class="builder-ai-button"
@@ -581,7 +649,7 @@ const downloadQrCode = () => {
         <header class="dummy-product__header">{{ form.shopName }}</header>
         <img
           class="dummy-product__hero"
-          :src="productImagePreviewUrl || dummyProductUrl"
+          :src="editedImagePreviewUrl || productImagePreviewUrl || dummyProductUrl"
           alt="상품 이미지"
         />
 
@@ -596,7 +664,7 @@ const downloadQrCode = () => {
           <p class="dummy-product__market">{{ form.marketName }}</p>
           <h3>{{ form.shopName }}</h3>
           <p class="dummy-product__description">{{ form.description }}</p>
-          <img :src="productImagePreviewUrl || dummyProductUrl" alt="상품 상세 이미지" />
+          <img :src="editedImagePreviewUrl || productImagePreviewUrl || dummyProductUrl" alt="상품 상세 이미지" />
           <p class="dummy-product__guide">배송비와 배송가능 여부는 전화로 확인해주세요.</p>
         </div>
 
@@ -606,7 +674,9 @@ const downloadQrCode = () => {
       </section>
 
       <div class="builder-preview__buttons">
+        <p v-if="isTrial" class="product-field__error">체험 미리보기입니다. QR코드와 주소 발급, 저장은 제공되지 않습니다.</p>
         <button
+          v-if="!isTrial"
           type="button"
           class="product-form__next"
           :disabled="isPublishing"
@@ -616,6 +686,7 @@ const downloadQrCode = () => {
         </button>
         <p v-if="publishError" class="product-field__error">{{ publishError }}</p>
         <button type="button" class="builder-button-secondary" @click="resetBuilder">다시 만들기</button>
+        <RouterLink v-if="isTrial" class="builder-button-secondary" to="/">체험 종료</RouterLink>
       </div>
     </main>
 
@@ -644,7 +715,7 @@ const downloadQrCode = () => {
     </main>
 
     <div
-      v-if="isAiModalOpen"
+      v-if="isAiModalOpen && !isTrial"
       class="ai-modal-overlay"
       role="presentation"
       @click.self="closeAiModal"
@@ -715,17 +786,17 @@ const downloadQrCode = () => {
 
           <div class="ai-result-list">
             <figure class="ai-result-card">
-              <img :src="aiStyleCleanUrl" alt="원본 상품 사진" />
+              <img :src="productImagePreviewUrl || dummyProductUrl" alt="원본 상품 사진" />
               <figcaption>원본</figcaption>
             </figure>
             <figure class="ai-result-card ai-result-card--selected">
-              <img :src="selectedAiStyleImage" alt="꾸민 상품 사진" />
+              <img :src="editedImagePreviewUrl || selectedAiStyleImage" alt="꾸민 상품 사진" />
               <figcaption>꾸민 사진</figcaption>
             </figure>
           </div>
 
           <div class="ai-modal__result-actions">
-            <button class="ai-modal__primary ai-modal__primary--compact" type="button" @click="closeAiModal">
+            <button class="ai-modal__primary ai-modal__primary--compact" type="button" @click="useAiImage">
               이 사진 사용하기
             </button>
             <button class="ai-modal__secondary" type="button" @click="closeAiModal">

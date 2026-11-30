@@ -25,6 +25,10 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
+  if (to.name === 'builder' && to.query.mode === 'trial') {
+    return true
+  }
+
   if (!to.meta.requiresInvite) {
     return true
   }
@@ -48,6 +52,10 @@ router.beforeEach(async (to) => {
     }
   } catch {
     // 인증 확인 실패 시 보호 화면 진입을 허용하지 않는다.
+  }
+
+  if (to.name === 'mypage') {
+    return { name: 'landing', query: { invite: 'required', attempt: String(Date.now()) } }
   }
 
   return { name: 'landing', query: { invite: 'required' } }
