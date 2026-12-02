@@ -28,7 +28,8 @@
   border: 0;
   border-radius: 14px;
   color: var(--color-white);
-  background: linear-gradient(102.692deg, var(--color-carrot) 0%, var(--color-carrot-deep) 96.731%);
+  background: linear-gradient(110deg, var(--color-carrot) 0%, var(--color-carrot-deep) 40%, #faa78c 100%);
+  background-size: 200% 100%;
   font-size: 20px;
   font-weight: 600;
   line-height: 1;
@@ -36,6 +37,24 @@
   text-decoration: none;
   cursor: pointer;
   font-family: inherit;
+  animation: landing-button-gradient 3s ease-in-out infinite alternate;
+  transition: transform 160ms ease;
+}
+
+.landing-button:active {
+  transform: scale(0.95);
+}
+
+@keyframes landing-button-gradient {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-button {
+    animation: none;
+    transition: none;
+  }
 }
 
 /* Hero */

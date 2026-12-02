@@ -56,7 +56,6 @@ async function handleStartClick() {
 
 function startTrial() {
   isStartChoiceOpen.value = false
-  sessionStorage.setItem('barojang_trial', '1')
   router.push({ name: 'builder', query: { mode: 'trial' } })
 }
 

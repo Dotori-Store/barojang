@@ -20,7 +20,7 @@
 .invite-modal__dialog h2 {
   margin: 0;
   color: var(--color-text-heading);
-  font-size: 30px;
+  font-size: 24px;
   font-weight: 600;
   line-height: 1.4;
   text-align: center;
@@ -29,6 +29,7 @@
 .invite-modal__form {
   display: flex;
   flex-direction: column;
+  gap: 16px;
   margin-top: 36px;
 }
 
@@ -74,25 +75,35 @@
   line-height: 1.5;
 }
 
-.invite-modal__description {
-  margin: 24px 0 0;
+.landing .invite-modal__description {
+  margin: 12px 0 0;
   color: var(--color-text-muted);
-  font-size: 14px;
+  font-size: 16px;
+  font-weight: 300;
   line-height: 1.6;
+  text-align: center;
+}
+
+.invite-modal__caution {
+  margin: 12px 0 16px 0;
+  color: var(--color-carrot-deep);
+  font-size: 14px;
+  font-weight: 300;
+  line-height: 1.6em;
   text-align: center;
 }
 
 .invite-modal__submit {
   width: 100%;
   height: 58px;
-  margin-top: 18px;
   border: 0;
   border-radius: 12px;
   color: var(--color-white);
   background: var(--color-carrot);
   font: inherit;
   font-size: 18px;
-  font-weight: 600;
+  letter-spacing: 0.02em;
+  font-weight: 400;
   cursor: pointer;
 }
 
@@ -116,6 +127,6 @@
   }
 
   .invite-modal__dialog h2 {
-    font-size: 26px;
+    font-size: 24px;
   }
 }

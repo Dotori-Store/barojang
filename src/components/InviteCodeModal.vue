@@ -106,7 +106,7 @@ onBeforeUnmount(() => {
             </span>
           </label>
 
-          <p id="invite-modal-description" class="invite-modal__description">
+          <p id="invite-modal-description" class="invite-modal__caution">
             이 서비스는 시범운영중이며 초대코드를 받은 사용자만 이용가능합니다.
           </p>
 

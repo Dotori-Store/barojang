@@ -1,17 +1,17 @@
 import { readCookie, readSessionToken, SESSION_COOKIE_NAME } from '../../server/session.js'
 
 const commonPrompt = [
-  'Create a polished commercial photograph by editing the supplied product photo.',
-  'Keep the same product identity, recognizable silhouette, label text, package design, and approximate quantity. Small natural changes in perspective and surface detail are acceptable.',
-  'Change the scene, background, lighting, and supporting props to create an appealing photograph; do not make the product look artificially cut out.',
-  'Do not invent claims, certifications, brand marks, labels, or additional products. Keep the product as the clear subject.',
+  'Edit input image 0 into a polished commercial product photograph. Input image 0 is the only source for the product itself.',
+  'Preserve the exact type of product, its shape, color, count, packaging, visible brand marks, and labels. Do not replace it with a different product or a container.',
+  'Change only the background, lighting, and surrounding scene. Keep the original product clearly recognizable and prominent.',
+  'Do not invent claims, certifications, text, brand marks, labels, or additional products. If a detail is unclear, preserve it rather than guessing.',
 ].join(' ')
 
 const imageStyles = {
   clean: {
     label: '깔끔한 배경',
     prompt:
-      'Use a clean, bright neutral studio setting with a soft off-white or pale warm-gray background, gentle daylight, subtle natural shadow, and minimal styling. Keep generous visual breathing room around the product.',
+      'Use a strict top-down flat-lay composition: position the camera directly above the product at a 90-degree angle, looking straight down. Never use an eye-level, angled, or three-quarter view. Place the same product on a clean off-white or pale warm-gray surface with gentle daylight, subtle natural shadows, minimal styling, and generous space around it.',
   },
   studio: {
     label: '스튜디오 연출',
@@ -58,7 +58,7 @@ export default async function handler(request, response) {
   try {
     const requestBody = new FormData()
     requestBody.set('prompt', `${commonPrompt} ${imageStyles[style].prompt}`)
-    requestBody.set('image', image, image.name || 'product-image')
+    requestBody.set('input_image_0', image, image.name || 'product-image')
     requestBody.set('width', '1024')
     requestBody.set('height', '1024')
 

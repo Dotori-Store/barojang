@@ -250,9 +250,9 @@
     var(--color-ai-gradient-start),
     var(--color-ai-gradient-end)
   );
-  font-family: 'A2z';
+  font-family: 'Pretendard GOV';
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: normal;
   cursor: pointer;
 }
@@ -277,8 +277,14 @@
 }
 
 .builder-ai-button img {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
+}
+
+.builder-ai-button__elapsed {
+  font-size: 14px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
 }
 
 .builder-ai-copy {
@@ -347,6 +353,14 @@
   color: var(--color-text-dark);
   font-size: 23px;
   font-weight: 600;
+  line-height: normal;
+}
+
+.ai-modal__header .ai-image-clock {
+  margin: 0;
+  color: var(--color-text-dark);
+  font-size: 14px;
+  font-weight: 300;
   line-height: normal;
 }
 
@@ -446,6 +460,7 @@
 }
 
 .ai-modal__loading {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -454,8 +469,37 @@
   justify-content: center;
   width: 100%;
   min-height: 350px;
+  overflow: hidden;
   border-radius: 12px;
   background: linear-gradient(118deg, #f1ebf9 45%, #e0e0fa 99%);
+}
+
+.ai-modal__loading::before {
+  position: absolute;
+  top: -28%;
+  right: 0;
+  left: 0;
+  height: 28%;
+  border-bottom: 1px solid rgb(95 67 210 / 65%);
+  background: linear-gradient(to bottom, transparent, rgb(95 67 210 / 8%) 50%, rgb(95 67 210 / 22%));
+  content: '';
+  pointer-events: none;
+  animation: ai-loading-scan 3.2s linear infinite;
+}
+
+.ai-modal__loading > * {
+  position: relative;
+}
+
+@keyframes ai-loading-scan {
+  to { top: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-modal__loading::before {
+    animation: none;
+    top: 36%;
+  }
 }
 
 .ai-modal--loading {
@@ -743,16 +787,31 @@
 }
 
 .builder-button-secondary {
-  width: 100%;
+  width: min(560px, 100%);
   height: 72px;
   border: 0;
   border-radius: 6px;
   color: var(--color-olive-800);
   background: var(--color-olive-200);
   font-family: 'A2z';
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 18px;
+  font-weight: 500;
   cursor: pointer;
+}
+
+.preview-out {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: min(560px, 100%);
+  height: 72px;
+  color: var(--color-text-card);
+  font-size: 18px;
+  font-family: 'A2z';
+  font-weight: 500;
+  text-decoration: none;
+  background-color: var(--color-surface-blue);
+  border-radius: 6px;
 }
 
 /* Complete */

@@ -30,7 +30,7 @@ const initialForm = {
 }
 
 const route = useRoute()
-const isTrial = ref(route.query.mode === 'trial' || sessionStorage.getItem('barojang_trial') === '1')
+const isTrial = computed(() => route.query.mode === 'trial')
 const isAuthenticated = ref(false)
 onMounted(async () => {
   try {
@@ -59,8 +59,23 @@ const isAiModalOpen = ref(false)
 const aiModalStep = ref('styles')
 const selectedAiStyle = ref('clean')
 const aiCopyState = ref('idle')
+const aiCopyError = ref('')
+const originalDescription = ref('')
+const aiCopyElapsedSeconds = ref(0)
+const aiElapsedSeconds = ref(0)
 let aiPreviewTimer
-let aiCopyTimer
+let aiElapsedTimer
+let aiCopyElapsedTimer
+
+const stopAiElapsedTimer = () => {
+  window.clearInterval(aiElapsedTimer)
+  aiElapsedTimer = undefined
+}
+
+const stopAiCopyElapsedTimer = () => {
+  window.clearInterval(aiCopyElapsedTimer)
+  aiCopyElapsedTimer = undefined
+}
 
 const allowedImageTypes = ['image/jpeg', 'image/png']
 const maxImageSize = 5 * 1024 * 1024
@@ -109,6 +124,35 @@ const cropImageToSquare = (file) =>
     image.src = sourceUrl
   })
 
+const prepareAiReferenceImage = (file) =>
+  new Promise((resolve, reject) => {
+    const sourceUrl = URL.createObjectURL(file)
+    const image = new Image()
+
+    image.onload = () => {
+      const side = Math.min(image.naturalWidth, image.naturalHeight, 511)
+      const canvas = document.createElement('canvas')
+      canvas.width = side
+      canvas.height = side
+      canvas.getContext('2d').drawImage(image, 0, 0, image.naturalWidth, image.naturalHeight, 0, 0, side, side)
+      canvas.toBlob((blob) => {
+        URL.revokeObjectURL(sourceUrl)
+        if (!blob) {
+          reject(new Error('AI 참조 이미지를 준비하지 못했습니다.'))
+          return
+        }
+        resolve(new File([blob], 'product-reference.png', { type: 'image/png' }))
+      }, 'image/png')
+    }
+
+    image.onerror = () => {
+      URL.revokeObjectURL(sourceUrl)
+      reject(new Error('AI 참조 이미지를 불러오지 못했습니다.'))
+    }
+
+    image.src = sourceUrl
+  })
+
 const selectProductImage = async (event) => {
   const [file] = event.target.files
   event.target.value = ''
@@ -149,8 +193,23 @@ const selectedAiStyleImage = computed(
   () => aiStyles.find((style) => style.id === selectedAiStyle.value)?.image ?? aiStyleCleanUrl,
 )
 
+const pricePattern = /^(?:\d+|\d{1,3}(?:,\d{3})+)$/
+const parsePrice = (value) => {
+  const input = value.trim()
+  if (!pricePattern.test(input)) return null
+  const price = Number(input.replaceAll(',', ''))
+  return Number.isSafeInteger(price) && price <= 2_147_483_647 ? price : null
+}
+
+const priceError = computed(() => {
+  if (!isFilled(form.price)) return '필수항목입니다.'
+  if (!pricePattern.test(form.price.trim())) return '판매 가격을 숫자로 입력해 주세요. 천 단위 쉼표를 사용할 수 있어요.'
+  if (parsePrice(form.price) === null) return '판매 가격은 2,147,483,647원 이하로 입력해 주세요.'
+  return ''
+})
+
 const isStepOneValid = computed(() =>
-  [form.name, form.price, form.weight, form.origin].every(isFilled),
+  [form.name, form.weight, form.origin].every(isFilled) && !priceError.value,
 )
 
 const isStepTwoValid = computed(() =>
@@ -162,8 +221,8 @@ const isStepThreeValid = computed(() =>
 )
 
 const formattedPrice = computed(() => {
-  const price = form.price.trim()
-  return price.endsWith('원') ? price : `${price}원`
+  const price = parsePrice(form.price)
+  return price === null ? form.price : `${price.toLocaleString('ko-KR')}원`
 })
 
 const goTo = (view) => {
@@ -180,6 +239,7 @@ const openAiModal = () => {
 
 const closeAiModal = () => {
   window.clearTimeout(aiPreviewTimer)
+  stopAiElapsedTimer()
   isAiModalOpen.value = false
   document.body.style.overflow = ''
 }
@@ -192,9 +252,16 @@ const startAiPreview = async () => {
   }
   aiModalStep.value = 'loading'
   window.clearTimeout(aiPreviewTimer)
+  stopAiElapsedTimer()
+  aiElapsedSeconds.value = 0
+  const startedAt = performance.now()
+  aiElapsedTimer = window.setInterval(() => {
+    aiElapsedSeconds.value = Math.floor((performance.now() - startedAt) / 1000)
+  }, 250)
   try {
     const body = new FormData()
-    body.set('image', productImageFile.value, productImageFile.value.name)
+    const referenceImage = await prepareAiReferenceImage(productImageFile.value)
+    body.set('image', referenceImage, referenceImage.name)
     body.set('style', selectedAiStyle.value)
     const response = await fetch('/api/ai/image-edit', { method: 'POST', body })
     const result = await response.json()
@@ -205,6 +272,7 @@ const startAiPreview = async () => {
         type: 'image/png',
       }),
     )
+    stopAiElapsedTimer()
     aiModalStep.value = 'result'
   } catch (error) {
     productImageError.value = error.name === 'TimeoutError'
@@ -217,26 +285,61 @@ const startAiPreview = async () => {
 const startAiCopy = async () => {
   if (aiCopyState.value === 'loading') return
 
+  const sourceDescription = form.description.trim()
+  aiCopyError.value = ''
+  if (!sourceDescription || sourceDescription.length > 2000) {
+    aiCopyError.value = '상품 소개를 1~2000자로 입력해 주세요.'
+    return
+  }
+
   aiCopyState.value = 'loading'
+  aiCopyElapsedSeconds.value = 0
+  const startedAt = performance.now()
+  aiCopyElapsedTimer = window.setInterval(() => {
+    aiCopyElapsedSeconds.value = Math.floor((performance.now() - startedAt) / 1000)
+  }, 250)
   try {
     const response = await fetch('/api/ai/polish', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: form.description }),
+      body: JSON.stringify({
+        text: sourceDescription,
+        productName: form.name,
+        feature: form.feature,
+      }),
     })
     const result = await response.json()
     if (!response.ok) throw new Error(result.error || '문구를 다듬지 못했습니다.')
-    form.description = result.text
+    if (typeof result.text !== 'string' || !result.text.trim()) throw new Error('다듬은 문구가 비어 있습니다.')
+    if (form.description.trim() !== sourceDescription) {
+      aiCopyState.value = 'idle'
+      return
+    }
+    originalDescription.value = form.description
+    form.description = result.text.trim()
     aiCopyState.value = 'done'
   } catch (error) {
-    productImageError.value = error.message
+    aiCopyError.value = error.message || '문구를 다듬지 못했습니다.'
     aiCopyState.value = 'idle'
+  } finally {
+    stopAiCopyElapsedTimer()
   }
 }
 
 const resetAiCopy = () => {
-  window.clearTimeout(aiCopyTimer)
+  stopAiCopyElapsedTimer()
+  if (aiCopyState.value === 'done') form.description = originalDescription.value
+  originalDescription.value = ''
+  aiCopyError.value = ''
   aiCopyState.value = 'idle'
+}
+
+const handleDescriptionInput = () => {
+  aiCopyError.value = ''
+  if (aiCopyState.value === 'done') {
+    originalDescription.value = ''
+    aiCopyState.value = 'idle'
+  }
 }
 
 const useAiImage = async () => {
@@ -251,7 +354,8 @@ const useAiImage = async () => {
 
 onBeforeUnmount(() => {
   window.clearTimeout(aiPreviewTimer)
-  window.clearTimeout(aiCopyTimer)
+  stopAiElapsedTimer()
+  stopAiCopyElapsedTimer()
   if (productImagePreviewUrl.value) URL.revokeObjectURL(productImagePreviewUrl.value)
   if (editedImagePreviewUrl.value) URL.revokeObjectURL(editedImagePreviewUrl.value)
   document.body.style.overflow = ''
@@ -274,22 +378,20 @@ const resetBuilder = () => {
   goTo(1)
 }
 
-const parsePrice = () => {
-  const digits = form.price.replace(/[^0-9]/g, '')
-  return digits ? Number(digits) : null
-}
-
 const publishProduct = async () => {
   if (isTrial.value || !isAuthenticated.value) return
   if (isPublishing.value) return
+
+  const price = parsePrice(form.price)
+  if (price === null) {
+    goTo(1)
+    return
+  }
 
   isPublishing.value = true
   publishError.value = ''
 
   try {
-    const price = parsePrice()
-    if (!Number.isSafeInteger(price)) throw new Error('판매 가격을 숫자로 입력해 주세요.')
-
     let imagePath = null
 
     if (productImageFile.value) {
@@ -405,12 +507,10 @@ const downloadQrCode = () => {
               inputmode="numeric"
               placeholder="예: 15,000"
               autocomplete="off"
-              :aria-invalid="!isFilled(form.price)"
+              :aria-invalid="Boolean(priceError)"
               aria-describedby="product-price-error"
             />
-            <p v-if="!isFilled(form.price)" id="product-price-error" class="product-field__error">
-              필수항목입니다.
-            </p>
+            <p v-if="priceError" id="product-price-error" class="product-field__error">{{ priceError }}</p>
           </div>
 
           <div class="product-field">
@@ -525,6 +625,7 @@ const downloadQrCode = () => {
             <textarea
               id="product-description"
               v-model="form.description"
+              @input="handleDescriptionInput"
               class="product-field__control product-field__textarea"
               placeholder="국물용으로 쓰기 좋은 멸치입니다.&#10;육수 낼 때 사용하면 좋고, 여러 요리에 쓸 수 있어요."
               :aria-invalid="!isFilled(form.description)"
@@ -555,10 +656,13 @@ const downloadQrCode = () => {
                   aria-hidden="true"
                 />
                 <span v-if="aiCopyState === 'idle'">AI로 글 다듬기</span>
-                <span v-else-if="aiCopyState === 'loading'">다듬는 중...</span>
+                <span v-else-if="aiCopyState === 'loading'">
+                  다듬는 중... <span class="builder-ai-button__elapsed">({{ aiCopyElapsedSeconds }}s)</span>
+                </span>
                 <span v-else>원래대로</span>
               </button>
             </div>
+            <p v-if="!isTrial && aiCopyError" class="product-field__error" role="alert">{{ aiCopyError }}</p>
           </div>
         </div>
 
@@ -686,7 +790,7 @@ const downloadQrCode = () => {
         </button>
         <p v-if="publishError" class="product-field__error">{{ publishError }}</p>
         <button type="button" class="builder-button-secondary" @click="resetBuilder">다시 만들기</button>
-        <RouterLink v-if="isTrial" class="builder-button-secondary" to="/">체험 종료</RouterLink>
+        <RouterLink v-if="isTrial" class="preview-out" to="/">체험 종료</RouterLink>
       </div>
     </main>
 
@@ -761,7 +865,7 @@ const downloadQrCode = () => {
 
         <template v-else-if="aiModalStep === 'loading'">
           <header class="ai-modal__header">
-            <h2 id="ai-modal-title-loading">사진을 꾸미고 있어요</h2>
+            <h2 id="ai-modal-title-loading" class="ai-image-clock">이미지 생성중 ({{ aiElapsedSeconds }}s)</h2>
             <button type="button" aria-label="닫기" @click="closeAiModal">
               <img :src="modalCloseUrl" alt="" aria-hidden="true" />
             </button>
