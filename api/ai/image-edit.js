@@ -1,5 +1,25 @@
 import { readCookie, readSessionToken, SESSION_COOKIE_NAME } from '../../server/session.js'
 
+export const config = { api: { bodyParser: false } }
+
+async function readImageForm(request) {
+  if (request.body instanceof FormData) return request.body
+  const chunks = []
+  let size = 0
+  for await (const chunk of request) {
+    size += chunk.length
+    if (size > 5 * 1024 * 1024) throw new Error('Image request too large')
+    chunks.push(chunk)
+  }
+  const webRequest = new Request('http://localhost/api/ai/image-edit', {
+    method: 'POST',
+    headers: { 'content-type': request.headers['content-type'] || '' },
+    body: Buffer.concat(chunks),
+  })
+  return webRequest.formData()
+}
+
+
 const commonPrompt = [
   'Edit input image 0 into a polished commercial product photograph. Input image 0 is the only source for the product itself.',
   'Preserve the exact type of product, its shape, color, count, packaging, visible brand marks, and labels. Do not replace it with a different product or a container.',
@@ -38,7 +58,7 @@ export default async function handler(request, response) {
 
   let form
   try {
-    form = request.body instanceof FormData ? request.body : await request.formData()
+    form = await readImageForm(request)
   } catch {
     return response.status(400).json({ error: '이미지 요청을 확인해 주세요.' })
   }
