@@ -68,7 +68,7 @@ export default async function handler(request, response) {
     if (!polished) return response.status(502).json({ error: 'AI 응답이 비어 있습니다.' })
     return response.status(200).json({ text: polished })
   } catch (error) {
-    console.error('Cloudflare text polish request failed:', error)
+    console.error('Cloudflare text polish request failed:', error?.name || 'UnknownError')
     return response.status(502).json({ error: 'AI 서비스에 연결하지 못했습니다.' })
   }
 }
