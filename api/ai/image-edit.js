@@ -100,7 +100,7 @@ export default async function handler(request, response) {
     if (!result.result?.image) return response.status(502).json({ error: 'AI 이미지 응답이 비어 있습니다.' })
     return response.status(200).json({ image: result.result.image })
   } catch (error) {
-    console.error('Cloudflare image edit request failed:', error)
+    console.error('Cloudflare image edit request failed:', error?.name || 'UnknownError')
     return response.status(502).json({ error: 'AI 서비스에 연결하지 못했습니다.' })
   }
 }
